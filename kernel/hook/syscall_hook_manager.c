@@ -39,7 +39,7 @@ static void ksu_sys_enter_handler(void *data, struct pt_regs *regs, long id)
     if (unlikely(ksu_is_compat_task())) {
 #if defined(__aarch64__)
         if (ksu_compat_dispatcher_nr >= 0 && ksu_has_compat_syscall_hook(id)) {
-            struct pt_regs *current_regs = task_pt_regs(current);
+            struct pt_regs *current_regs = regs;
 
             /* AArch32 passes the syscall number in r7. Leave x8 untouched. */
             PT_REGS_ORIG_SYSCALL(current_regs) = (u32)id;
@@ -54,7 +54,7 @@ static void ksu_sys_enter_handler(void *data, struct pt_regs *regs, long id)
         return;
 
     if (ksu_has_syscall_hook(id)) {
-        struct pt_regs *current_regs = task_pt_regs(current);
+        struct pt_regs *current_regs = regs;
 
 #if defined(__x86_64__)
         // Stash the original syscall number in ax.

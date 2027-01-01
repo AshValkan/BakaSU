@@ -238,4 +238,18 @@ config KSU_SUSFS_PRIORITY_UID_FILTER
 
 endmenu
 
+config KSU_SAMSUNG_KDP
+	bool "Samsung KDP credential compatibility (RootMySam)"
+	depends on KSU && ARM64
+	default n
+	help
+	  Install read-only credentials through Samsung KDP prepare_ro_creds / kdp_assign_pgd.
+
+config KSU_SAMSUNG_DEFEX
+	bool "Samsung DEFEX kprobe bypass (RootMySam)"
+	depends on KSU && ARM64 && KPROBES
+	default n
+	help
+	  Attach a kprobe to task_defex_enforce so KSU-domain tasks are not stripped of root.
+
 endmenu

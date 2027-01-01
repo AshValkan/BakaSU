@@ -36,6 +36,9 @@
 #include "feature/sucompat.h"
 #include "feature/selinux_hide/selinux_hide.h"
 #include "infra/symbol_resolver.h"
+#include "compat/samsung_kdp.h"
+#include "compat/samsung_defex.h"
+#include "compat/samsung_rkp.h"
 #include "preinit/preinit.h"
 #include "uapi/supercall.h"
 
@@ -234,11 +237,16 @@ int __init kernelsu_init(void)
 
     pr_info("initializing symbol resolver\n");
     ksu_init_symbol_resolver();
+    // RootMySam: Samsung KDP/DEFEX/RKP compatibility must be ready before
+    // any credential transition or hook install.
+    ksu_samsung_kdp_init();
+    ksu_samsung_defex_init();
+    ksu_samsung_rkp_init();
     ret = ksu_selinux_inode_init();
     if (ret) {
-        put_cred(ksu_cred);
-        ksu_cred = NULL;
-        return ret;
+        /* RootMySam: vendor kernels may lack the BTF/lsm_blob_sizes layout;
+         * do not abort the whole init, inode-blob helpers degrade. */
+        pr_warn("RootMySam: ksu_selinux_inode_init failed (%d), continuing\n", ret);
     }
 #ifdef CONFIG_ARM64
     ksu_start_apatch_conflict_check();
@@ -343,7 +351,10 @@ void __exit kernelsu_exit(void)
     ksu_feature_exit();
     ksu_module_blacklist_exit();
 
-    put_cred(ksu_cred);
+    ksu_samsung_rkp_exit();
+    ksu_samsung_defex_exit();
+    ksu_samsung_kdp_exit();
+    ksu_put_cred(ksu_cred);
 }
 
 #if NEED_OWN_STACKPROTECTOR

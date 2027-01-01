@@ -1,0 +1,11 @@
+name: Build RootMySam BakaSU Samsung LKM
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    uses: ./.github/workflows/ddk-lkm.yml
+    with:
+      kmi: android15-6.6
+      arch: arm64

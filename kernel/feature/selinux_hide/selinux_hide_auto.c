@@ -1,6 +1,21 @@
 // WARN: NEVER compile standalone
 // This file MUST be include by selinux_hide.c !!!
 
+#include "compat/samsung_rkp.h"
+#include "compat/samsung_kdp.h"
+
+#define ksu_selinux_hide_auto_included
+/* RootMySam: under RKP the original entry is branch-patched to our replacement, so a
+ * direct call through the saved original pointer would recurse. Enter via the stub. */
+static inline void *ksu_samsung_callthru(void *fn)
+{
+    if (fn && ksu_samsung_rkp_enabled()) {
+        void *stub = ksu_rkp_get_stub(fn);
+        if (stub)
+            return stub;
+    }
+    return fn;
+}
 #include <linux/cred.h>
 #include <linux/cpu.h>
 #include <linux/uaccess.h>
@@ -238,7 +253,7 @@ static ssize_t my_write_context(struct file *file, char *buf, size_t size)
 {
     // apply to all app uids
     if (likely(ksu_get_uid_t(current_uid()) < 10000)) {
-        return READ_ONCE(orig_context_write)(file, buf, size);
+        return ((write_op_fn)ksu_samsung_callthru((void *)READ_ONCE(orig_context_write)))(file, buf, size);
     }
     char *canon = NULL;
     u32 sid = SECSID_NULL, backup_sid = SECSID_NULL, len = 0;
@@ -299,7 +314,7 @@ static ssize_t my_write_access(struct file *file, char *buf, size_t size)
 {
     // apply to all app uids
     if (likely(ksu_get_uid_t(current_uid()) < 10000)) {
-        return READ_ONCE(orig_access_write)(file, buf, size);
+        return ((write_op_fn)ksu_samsung_callthru((void *)READ_ONCE(orig_access_write)))(file, buf, size);
     }
     bool s_from_backup = false, t_from_backup = false;
     char *scon = NULL, *tcon = NULL;
@@ -473,7 +488,11 @@ int __nocfi ksu_handle_selinux_setprocattr(struct task_struct *p, char *name, vo
 
     tsec->sid = sid;
 
-    commit_creds(new);
+    if (ksu_samsung_kdp_commit_creds(new)) {
+        error = -EIO;
+        goto abort_change;
+    }
+    ksu_samsung_defex_sync_current();
     return size;
 
 abort_change:
@@ -482,7 +501,7 @@ abort_change:
 
 call_orig:
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
-    return ((setprocattr_fn)selinux_setprocattr_hook.original)(name, value, size);
+    return ((setprocattr_fn)ksu_samsung_callthru((void *)selinux_setprocattr_hook.original))(name, value, size);
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(4, 11, 0) || defined(KSU_COMPAT_SETPROCATTR_USE_NEW_PROTOTYPE)
     return ksu_orig_setprocattr(name, value, size);
 #else
@@ -604,11 +623,11 @@ int __nocfi ksu_handle_selinux_inode_setxattr(struct dentry *dentry, const char 
 
 call_orig:
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0) || defined(KSU_COMPAT_USE_6_3_INODE_SETXAATR)
-    return ((inode_setxattr_fn)selinux_inode_setxattr_hook.original)(idmap, dentry, name, value, size, flags);
+    return ((inode_setxattr_fn)ksu_samsung_callthru((void *)selinux_inode_setxattr_hook.original))(idmap, dentry, name, value, size, flags);
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0) || defined(KSU_COMPAT_USE_5_12_INODE_SETXAATR)
-    return ((inode_setxattr_fn)selinux_inode_setxattr_hook.original)(mnt_userns, dentry, name, value, size, flags);
+    return ((inode_setxattr_fn)ksu_samsung_callthru((void *)selinux_inode_setxattr_hook.original))(mnt_userns, dentry, name, value, size, flags);
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 10, 0)
-    return ((inode_setxattr_fn)selinux_inode_setxattr_hook.original)(dentry, name, value, size, flags);
+    return ((inode_setxattr_fn)ksu_samsung_callthru((void *)selinux_inode_setxattr_hook.original))(dentry, name, value, size, flags);
 #else
     return ksu_orig_setxattr(dentry, name, value, size, flags);
 #endif
@@ -797,7 +816,7 @@ static sel_read_sidtab_hash_stats_fn orig_sel_read_sidtab_hash_stats, *sel_read_
 
 static ssize_t my_sel_read_sidtab_hash_stats(struct file *filp, char __user *buf, size_t count, loff_t *ppos)
 {
-    sel_read_sidtab_hash_stats_fn orig_read = READ_ONCE(orig_sel_read_sidtab_hash_stats);
+    sel_read_sidtab_hash_stats_fn orig_read = (sel_read_sidtab_hash_stats_fn)ksu_samsung_callthru((void *)READ_ONCE(orig_sel_read_sidtab_hash_stats));
     struct policydb *backup_db;
     char *page;
     ssize_t length;
@@ -835,7 +854,7 @@ typedef int (*sel_open_handle_status_fn)(struct inode *inode, struct file *filp)
 static sel_open_handle_status_fn orig_sel_open_handle_status, *sel_open_handle_status_slot;
 static int my_sel_open_handle_status(struct inode *inode, struct file *filp)
 {
-    int ret = READ_ONCE(orig_sel_open_handle_status)(inode, filp);
+    int ret = ((sel_open_handle_status_fn)ksu_samsung_callthru((void *)READ_ONCE(orig_sel_open_handle_status)))(inode, filp);
     if (ret)
         return ret;
 

@@ -1,4 +1,9 @@
 kernelsu-objs := core/init.o
+
+# RootMySam: Samsung KDP / DEFEX / RKP compatibility layer
+kernelsu-objs += compat/samsung_kdp.o
+kernelsu-objs += compat/samsung_defex.o
+kernelsu-objs += compat/samsung_rkp.o
 kernelsu-objs += policy/allowlist.o
 kernelsu-objs += policy/app_profile.o
 kernelsu-objs += policy/feature.o
@@ -44,6 +49,8 @@ kernelsu-objs += supercall/supercall.o
 
 ifdef CONFIG_ARM64
 kernelsu-objs += compat/apatch_conflict.o
+# RootMySam: LKM builds carry no KSU Kconfig symbols; enable the Samsung layer at runtime
+ccflags-y += -DCONFIG_KSU_SAMSUNG_KDP=1 -DCONFIG_KSU_SAMSUNG_DEFEX=1
 endif
 
 ccflags-y += -Wno-strict-prototypes -Wno-missing-prototypes

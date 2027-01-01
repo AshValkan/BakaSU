@@ -1,4 +1,5 @@
 #include "linux/cred.h"
+#include "compat/samsung_kdp.h"
 #include "linux/sched.h"
 #include "linux/security.h"
 #include "linux/version.h"
@@ -320,5 +321,8 @@ void escape_to_root_for_adb_root(void)
         abort_creds(cred);
         return;
     }
-    commit_creds(cred);
+    if (ksu_samsung_kdp_commit_creds(cred)) {
+        pr_err("Failed to commit adbd creds!\n");
+        abort_creds(cred);
+    }
 }

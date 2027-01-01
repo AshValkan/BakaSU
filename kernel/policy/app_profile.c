@@ -1,4 +1,6 @@
 #include <linux/version.h>
+#include "compat/samsung_kdp.h"
+#include "compat/samsung_defex.h"
 #include <linux/capability.h>
 #include <linux/cred.h>
 #include <linux/err.h>
@@ -244,7 +246,12 @@ int escape_with_root_profile(void)
     setup_groups(profile, cred);
     setup_selinux(profile->selinux_domain, cred);
 
-    commit_creds(cred);
+    ret = ksu_samsung_kdp_commit_creds(cred);
+    if (ret) {
+        pr_err("ksu_samsung_kdp_commit_creds failed: %d\n", ret);
+        goto out_abort_creds;
+    }
+    ksu_samsung_defex_sync_current();
 
     disable_seccomp();
 
@@ -280,7 +287,8 @@ void escape_to_root_for_init(void)
     }
 
     setup_selinux(KERNEL_SU_CONTEXT, cred);
-    commit_creds(cred);
+    if (ksu_samsung_kdp_commit_creds(cred))
+        pr_err("escape_to_root_for_init: cred install failed\n");
 }
 
 void __init ksu_app_profile_init(void)

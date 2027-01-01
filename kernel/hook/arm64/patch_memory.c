@@ -6,6 +6,7 @@
 #ifdef __aarch64__
 
 #include "../patch_memory.h"
+#include "compat/samsung_rkp.h"
 #include "klog.h" // IWYU pragma: keep
 #include "linux/cpumask.h"
 #include "linux/gfp.h" // IWYU pragma: keep
@@ -347,6 +348,10 @@ static int ksu_patch_text_cb(void *arg)
 
 int ksu_patch_text(void *dst, void *src, size_t len, int flags)
 {
+    /* RootMySam: under Samsung RKP, rodata/pointer-slot writes are trapped;
+     * branch-patch the target function entry instead. */
+    if (ksu_samsung_rkp_enabled() && len == sizeof(void *))
+        return ksu_rkp_branch_patch(dst, src);
     struct patch_text_info info = {
         .dst = dst,
         .src = src,
