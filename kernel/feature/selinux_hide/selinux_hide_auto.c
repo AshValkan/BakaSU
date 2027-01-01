@@ -3,6 +3,7 @@
 
 #include "compat/samsung_rkp.h"
 #include "compat/samsung_kdp.h"
+#include "compat/samsung_defex.h"
 
 #define ksu_selinux_hide_auto_included
 /* RootMySam: under RKP the original entry is branch-patched to our replacement, so a
